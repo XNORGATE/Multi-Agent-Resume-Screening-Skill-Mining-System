@@ -45,7 +45,7 @@
 \renewcommand{\shortauthors}{Tsai, Huynh, Huang, Khorasi}
 
 \begin{abstract}
-Recruitment teams routinely sift through thousands of unstructured resumes for a single open requisition, and the most widely deployed automation, exact keyword matching, is both unreliable and opaque. We frame the problem as a cooperative pipeline of four small agents, each responsible for a single concern: text normalization, skill-section extraction, supervised category screening, and population-level skill mining. On the public Kaggle Resume Dataset (2{,}483 resumes across 24 occupational categories), our best classifier, a Random Forest on TF-IDF features, achieves macro-F1 of 0.690 and top-3 accuracy of 0.925, against a keyword-overlap baseline at 0.407. Beyond classification, we apply two further data-mining algorithms to the same corpus: a from-scratch implementation of Apriori produces 27 association rules with confidence above 0.6, exposing skill bundles such as \textit{\{social media\} $\rightarrow$ \{marketing\}} (lift 2.96); and K-means on TF-IDF features yields clusters with purity 0.40 against the human labels at $k{=}16$, an order of magnitude above chance. We also propose a domain-specific evaluation metric, \textit{skill-overlap @ k}, that asks whether a candidate's extracted skill list covers a category's most demanded skills. The full pipeline is reproducible from a single command and is exposed through a dark-themed analyst console, ATLAS / 11.
+Recruitment teams routinely sift through thousands of unstructured resumes for a single open requisition, and the most widely deployed automation, exact keyword matching, is both unreliable and opaque. We frame the problem as a cooperative pipeline of four small agents, each responsible for a single concern: text normalization, skill section extraction, supervised category screening, and population level skill mining. On the public Kaggle Resume Dataset (2{,}483 resumes across 24 occupational categories), our best classifier, a Random Forest on TF-IDF features, achieves macro-F1 of 0.690 and top 3 accuracy of 0.925, against a keyword overlap baseline at 0.407. Beyond classification, we apply two further data mining algorithms to the same corpus: a from scratch implementation of Apriori produces 27 association rules with confidence above 0.6, exposing skill bundles such as \textit{\{social media\} $\rightarrow$ \{marketing\}} (lift 2.96); and K means on TF-IDF features yields clusters with purity 0.40 against the human labels at $k{=}16$, an order of magnitude above chance. We also propose a domain specific evaluation metric, \textit{skill overlap @ k}, that asks whether a candidate's extracted skill list covers a category's most demanded skills. The full pipeline is reproducible from a single command and is exposed through a dark themed analyst console, ATLAS / 11.
 \end{abstract}
 
 \keywords{resume screening, skill mining, multi-agent systems, association rule mining, TF-IDF, classification, clustering, data mining}
@@ -56,22 +56,22 @@ Recruitment teams routinely sift through thousands of unstructured resumes for a
 \section{Introduction}
 %% =================================================================
 
-A medium-sized employer can receive several thousand resumes for a single posting in the first week alone; technology firms in particular have trained applicants to apply broadly and quickly. The bottleneck is no longer the writing of resumes but their human review. Recruiters who attempt to read everything cannot, and so adopt informal heuristics, with measurable consequences for both efficiency and fairness~\cite{paranthaman2024screening}.
+A medium sized employer can receive several thousand resumes for a single posting in the first week alone; technology firms in particular have trained applicants to apply broadly and quickly. The bottleneck is no longer the writing of resumes but their human review. Recruiters who attempt to read everything cannot, and so adopt informal heuristics, with measurable consequences for both efficiency and fairness~\cite{paranthaman2024screening}.
 
 Two families of automation are common in practice. The first is exact keyword matching, often built into applicant tracking systems: a resume passes if and only if it contains a designated set of strings from the job description. This approach is transparent but brittle, since equivalent skills are described in many ways (\textit{ML} versus \textit{machine learning}, \textit{Postgres} versus \textit{PostgreSQL}). The second is a closed-source learned ranker, typically based on a deep model trained on proprietary applicant data. These rankers are more accurate, but the lack of transparency makes them difficult for hiring teams to trust, audit, or appeal. Neither family produces the structured intermediate signals that a recruiter could actually use, such as the specific skills present, the specific skills missing, or the patterns of skill demand across an applicant pool.
 
-We argue that resume screening is best decomposed rather than monolithic, and that classical data mining techniques (rather than end-to-end neural ranking) are the right tool for a transparent baseline. Concretely, we partition the work across four small agents that share a single \texttt{pandas} DataFrame contract: a Preprocessing Agent that cleans raw resume text, a Skill-Section Agent that extracts skill phrases through regex and a vocabulary fallback, a \\ Screening Agent that runs supervised classification, and a Skill Miner that operates over the population.
+We argue that resume screening is best decomposed rather than monolithic, and that classical data mining techniques (rather than end to end neural ranking) are the right tool for a transparent baseline. Concretely, we partition the work across four small agents that share a single \texttt{pandas} DataFrame contract: a Preprocessing Agent that cleans raw resume text, a Skill Section Agent that extracts skill phrases through regex and a vocabulary fallback, a \\ Screening Agent that runs supervised classification, and a Skill Miner that operates over the population.
 
 \paragraph{Contributions.} The contributions of this paper are:
 \begin{itemize}
-  \item A four-agent decomposition with an explicit, typed contract between agents, instantiated end-to-end in roughly 1{,}300 lines of Python and reproducible from a single command.
-  \item An empirical evaluation of five classifiers on the same 24-category task, including a custom \textit{skill-augmented logistic regression} variant that concatenates extracted-skill features onto the TF-IDF representation.
-  \item A from-scratch implementation of Apriori for frequent-itemset mining and association-rule generation over the extracted skill lists, plus K-means clustering on TF-IDF vectors with a silhouette-versus-purity sweep over $k$.
-  \item A domain-specific metric, \textit{skill-overlap @ k}, that scores how well a candidate's extracted skills cover the dominant skills of a target category, addressing an evaluation gap that classification accuracy alone cannot fill.
-  \item An analyst-facing operator console (ATLAS / 11) that surfaces the pipeline outputs in a single navigable interface, allowing a recruiter to inspect, compare, and audit individual decisions.
+  \item A four agent decomposition with an explicit, typed contract between agents, instantiated end to end in roughly 1{,}300 lines of Python and reproducible from a single command.
+  \item An empirical evaluation of five classifiers on the same 24 category task, including a custom \textit{skill augmented logistic regression} variant that concatenates extracted skill features onto the TF-IDF representation.
+  \item A from scratch implementation of Apriori for frequent itemset mining and association rule generation over the extracted skill lists, plus K means clustering on TF-IDF vectors with a silhouette versus purity sweep over $k$.
+  \item A domain specific metric, \textit{skill overlap @ k}, that scores how well a candidate's extracted skills cover the dominant skills of a target category, addressing an evaluation gap that classification accuracy alone cannot fill.
+  \item An analyst facing operator console (ATLAS / 11) that surfaces the pipeline outputs in a single navigable interface, allowing a recruiter to inspect, compare, and audit individual decisions.
 \end{itemize}
 
-The remainder of the paper is organized as follows. Section~\ref{sec:related} positions the work against three streams of prior literature. Section~\ref{sec:data} describes the dataset and the gold annotation we built for skill-extraction evaluation. Section~\ref{sec:methods} details the four agents and the three algorithms that run inside the Skill Miner and Screening Agent. Section~\ref{sec:results} presents the results, Section~\ref{sec:discussion} discusses the most informative findings (including a negative result), and Section~\ref{sec:conclusion} closes.
+The remainder of the paper is organized as follows. Section~\ref{sec:related} positions the work against three streams of prior literature. Section~\ref{sec:data} describes the dataset and the gold annotation we built for skill extraction evaluation. Section~\ref{sec:methods} details the four agents and the three algorithms that run inside the Skill Miner and Screening Agent. Section~\ref{sec:results} presents the results, Section~\ref{sec:discussion} discusses the most informative findings (including a negative result), and Section~\ref{sec:conclusion} closes.
 
 %% =================================================================
 \section{Related Work}\label{sec:related}
@@ -80,30 +80,30 @@ The remainder of the paper is organized as follows. Section~\ref{sec:related} po
 The literature touching this problem falls into three reasonably separate streams. We describe each briefly and place our contribution within it.
 
 \subsection{Resume classification with classical ML}
-A consistent line of work treats resume routing as multi-class text classification, with TF-IDF features feeding a linear classifier. Pal et~al.~\cite{pal2022resume} compared SVM, Naive Bayes, k-NN, and Random Forest on a curated resume corpus and found SVM most accurate. Ali et~al.~\cite{ali2022nlp} report accuracy above 96\% on roughly 960 parsed resumes by combining TF-IDF with SVM. Paranthaman et~al.~\cite{paranthaman2024screening} evaluated similar configurations in a recruitment-automation framing and emphasized the time-savings argument over the modeling argument. The shared limitation across these studies is the assumption that a single accuracy number summarizes performance; class \\ imbalanced or semantically overlapping categories are handled implicitly. We pick up the same baseline (TF-IDF $+$ linear classifier) but extend the evaluation to all 24 categories of the public Kaggle resume corpus, report per-category F1, identify confusable category pairs, and add a Random Forest and a custom skill-augmented variant.
+A consistent line of work treats resume routing as multi class text classification, with TF-IDF features feeding a linear classifier. Pal et~al.~\cite{pal2022resume} compared SVM, Naive Bayes, k-NN, and Random Forest on a curated resume corpus and found SVM most accurate. Ali et~al.~\cite{ali2022nlp} report accuracy above 96\% on roughly 960 parsed resumes by combining TF-IDF with SVM. Paranthaman et~al.~\cite{paranthaman2024screening} evaluated similar configurations in a recruitment automation framing and emphasized the time savings argument over the modeling argument. The shared limitation across these studies is the assumption that a single accuracy number summarizes performance; class \\ imbalanced or semantically overlapping categories are handled implicitly. We pick up the same baseline (TF-IDF $+$ linear classifier) but extend the evaluation to all 24 categories of the public Kaggle resume corpus, report per-category F1, identify confusable category pairs, and add a Random Forest and a custom skill-augmented variant.
 
 \subsection{Skill extraction and skill demand mining}
-A second stream targets the skill text itself. Gugnani and Misra~\cite{gugnani2020implicit} train Doc2Vec on 1.1M job descriptions to surface implicit skills not literally stated, achieving precision 0.78 and recall 0.88 on a job-resume matching task. Gaur et~al.~\cite{gaur2021semi} use a semi-supervised BiLSTM-only tagger on hand-annotated education sections (the authors deliberately skip the conventional CRF output layer), reaching 92\% accuracy on entity recognition. Wowczko~\cite{wowczko2015skills} aggregates skill demand by frequency mining over job postings without supervision. Fareri et~al.~\cite{fareri2021skillner} combine rule-based heuristics with an SVM classifier trained over a corpus of scientific texts to detect soft skills (\textsc{SkillNER}). Our Skill-Section Agent is intentionally simple by comparison: a regex header match with a curated vocabulary fallback, evaluated against a hand-built gold set. The simpler design is deliberate, because it is auditable; the recruiter can read the regex and predict the agent's behavior on a held-out resume, which is not true of the neural alternatives.
+A second stream targets the skill text itself. Gugnani and Misra~\cite{gugnani2020implicit} train Doc2Vec on 1.1M job descriptions to surface implicit skills not literally stated, achieving precision 0.78 and recall 0.88 on a job resume matching task. Gaur et~al.~\cite{gaur2021semi} use a semi supervised BiLSTM only tagger on hand annotated education sections (the authors deliberately skip the conventional CRF output layer), reaching 92\% accuracy on entity recognition. Wowczko~\cite{wowczko2015skills} aggregates skill demand by frequency mining over job postings without supervision. Fareri et~al.~\cite{fareri2021skillner} combine rule-based heuristics with an SVM classifier trained over a corpus of scientific texts to detect soft skills (\textsc{SkillNER}). Our Skill Section Agent is intentionally simple by comparison: a regex header match with a curated vocabulary fallback, evaluated against a hand-built gold set. The simpler design is deliberate, because it is auditable; the recruiter can read the regex and predict the agent's behavior on a held out resume, which is not true of the neural alternatives.
 
 \subsection{Multi-agent and ontology-guided architectures}
-Two papers inform our system structure. Sibarani et~al.~\cite{sibarani2017ontology} demonstrate ontology-guided extraction over data-science job postings, reaching 79\% F-measure with a structured Skills and Recruitment Ontology. Ahmad and Ali~\cite{ahmad2013multiagent} show that a decentralized agent topology for text classification (preprocessing, feature, and classifier
-\\ agents) can match centralized accuracy while improving fault tolerance. Our pipeline is closer in spirit to the second: agents are independent Python classes that read and write a shared DataFrame schema. We do not adopt formal ontologies, but the regex headers in the Skill-Section Agent encode a small, hand-maintained vocabulary that plays a similar role.
+Two papers inform our system structure. Sibarani et~al.~\cite{sibarani2017ontology} demonstrate ontology guided extraction over data science job postings, reaching 79\% F-measure with a structured Skills and Recruitment Ontology. Ahmad et~al.~\cite{ahmad2013multiagent} show that a decentralized agent topology for text classification (preprocessing, feature, and classifier
+\\ agents) can match centralized accuracy while improving fault tolerance. Our pipeline is closer in spirit to the second: agents are independent Python classes that read and write a shared DataFrame schema. We do not adopt formal ontologies, but the regex headers in the Skill Section Agent encode a small, hand maintained vocabulary that plays a similar role.
 
 %% =================================================================
 \section{Data}\label{sec:data}
 %% =================================================================
 
 \subsection{Source corpus}
-We use the publicly available \textit{Resume Dataset} released by Snehaan Bhawal on Kaggle, comprising 2{,}484 resume documents with four columns: a numeric identifier (\texttt{ID}), the full resume text (\texttt{Resume\_str}), an HTML version (\texttt{Resume\_html}), and a \texttt{Category} label drawn from a closed set of 24 hyphenated occupational tags such as \textsc{information-technology}, \textsc{healthcare}, \textsc{accountant}, and \textsc{aviation}. The categories are nearly balanced, averaging about 103 resumes each. Resume length varies considerably, and the raw text contains HTML markup leftovers, email addresses, and US-format phone numbers. After whitespace and minimum-length filtering (cleaned text $\geq 50$ characters), 2{,}483 resumes survived.
+We use the publicly available \textit{Resume Dataset} released by Snehaan Bhawal on Kaggle, comprising 2{,}484 resume documents with four columns: a numeric identifier (\texttt{ID}), the full resume text (\texttt{Resume\_str}), an HTML version (\texttt{Resume\_html}), and a \texttt{Category} label drawn from a closed set of 24 hyphenated occupational tags such as \\ \textsc{information technology}, \textsc{healthcare}, \textsc{accountant}, and \textsc{aviation}. The categories are nearly balanced, averaging about 103 resumes each. Resume length varies considerably, and the raw text contains HTML markup leftovers, email addresses, and US-format phone numbers. After whitespace and minimum length filtering (cleaned text $\geq 50$ characters), 2{,}483 resumes survived.
 
 \subsection{Stratified split}
-We partition the corpus into a 70/15/15 train/validation/test split, stratified by category and seeded for determinism \\ (\texttt{random\_state}=42). The split sizes are 1{,}737 train, 373 validation, and 373 test. Splits are persisted as CSV files under \\ \texttt{data/processed/} so that downstream agents read the same partitioning across runs. We retain the original CSV row index as a column (\texttt{csv\_row}) so that resume-level annotations survive the split boundary.
+We partition the corpus into a 70/15/15 train/validation/test split, stratified by category and seeded for determinism \\ (\texttt{random\_state}=42). The split sizes are 1{,}737 train, 373 validation, and 373 test. Splits are persisted as CSV files under \\ \texttt{data/processed/} so that downstream agents read the same partitioning across runs. We retain the original CSV row index as a column (\texttt{csv\_row}) so that resume level annotations survive the split boundary.
 
-\subsection{Skill-extraction gold set}
-The Skill-Section Agent's output is unstructured by nature, so an intrinsic evaluation requires hand-labelled ground truth. We constructed a 16-resume gold set drawn from five occupational categories (\textsc{information-technology}, \textsc{engineering}, \textsc{finance}, \\ \textsc{healthcare}, \textsc{hr}). Skill labels were obtained by a stricter, human-supervised parse of each resume's explicit \texttt{Skills:} section in the original HTML, retaining only alphanumeric tokens of length 2 to 50, capped at 20 per resume. The resulting gold lists average 11.4 expected skills per document. The annotation script and outputs live under \texttt{tools/build\_annotations.py} and\\  \texttt{data/manual\_annotations.csv}.
+\subsection{Skill extraction gold set}
+The Skill Section Agent's output is unstructured by nature, so an intrinsic evaluation requires hand labelled ground truth. We constructed a 16 resume gold set drawn from five occupational categories (\textsc{information technology}, \textsc{engineering}, \textsc{finance}, \\ \textsc{healthcare}, \textsc{hr}). Skill labels were obtained by a stricter, human supervised parse of each resume's explicit \texttt{Skills:} section in the original HTML, retaining only alphanumeric tokens of length 2 to 50, capped at 20 per resume. The resulting gold lists average 11.4 expected skills per document. The annotation script and outputs live under \texttt{tools/build\_annotations.py} and\\  \texttt{data/manual\_annotations.csv}.
 
 \subsection{Preprocessing}
-The Preprocessing Agent applies, in order: HTML tag removal, URL stripping, email and phone redaction, lowercasing, non-ASCII collapse, and whitespace normalization. The resulting \texttt{clean\_text} column is the input to all downstream agents. PII redaction is conservative (regex-based) but sufficient to prevent obvious identifying tokens from leaking into the feature representation.
+The Preprocessing Agent applies, in order: HTML tag removal, URL stripping, email and phone redaction, lowercasing, non ASCII collapse, and whitespace normalization. The resulting \texttt{clean\_text} column is the input to all downstream agents. PII redaction is conservative (regex based) but sufficient to prevent obvious identifying tokens from leaking into the feature representation.
 
 %% =================================================================
 \section{Methods}\label{sec:methods}
@@ -124,32 +124,32 @@ Figure~\ref{fig:pipeline} shows the four agents and the order in which they exec
 \label{fig:pipeline}
 \end{figure}
 
-\subsection{Skill-Section Agent}
+\subsection{Skill Section Agent}
 For each resume, the agent searches for one of several heuristic headers (\textit{Technical Skills}, \textit{Skills:}, \textit{Core Competencies}, \textit{Areas of Expertise}, etc.). When a header matches, the agent extracts the text up to the next section header (\textit{Experience}, \textit{Education}, \textit{Projects}, ...) and tokenizes on commas, pipes, bullets, and newlines. Tokens shorter than 2 characters or longer than 60 are dropped, as are tokens with more than 6 words. When no header is found (a frequent case for non-standard resume layouts), the agent falls back to scanning for tokens from a curated vocabulary of approximately 60 common technical and soft skills. In the full corpus, 779 resumes hit a section header, 1{,}669 used the vocabulary fallback, and 35 produced an empty list.
 
 \subsection{Screening Agent}
-The Screening Agent fits a TF-IDF vectorizer on the training set with \texttt{max\_features}=10{,}000, \texttt{ngram\_range}=(1,2), \texttt{min\_df}=2, and \\ sublinear term-frequency scaling. We compare five classifiers on this representation:
+The Screening Agent fits a TF-IDF vectorizer on the training set with \texttt{max\_features}=10{,}000, \texttt{ngram\_range}=(1,2), \texttt{min\_df}=2, and \\ sublinear term frequency scaling. We compare five classifiers on this representation:
 
 \begin{enumerate}
-\item \textbf{Logistic Regression (LR)} with class-balanced weighting and a grid search over the regularization constant $C \in \{0.1, 1.0, 10.0\}$ on the validation set.
+\item \textbf{Logistic Regression (LR)} with class balanced weighting and a grid search over the regularization constant $C \in \{0.1, 1.0, 10.0\}$ on the validation set.
 \item \textbf{Linear SVM} (\texttt{LinearSVC}) wrapped in scikit-learn's \\ \texttt{CalibratedClassifierCV} so that probability estimates are available for top-$k$ accuracy. Same $C$ grid.
 \item \textbf{Random Forest (RF)} with 200 trees, balanced class weight, and unbounded depth.
-\item \textbf{Skill-Augmented LR}: TF-IDF features concatenated with a binary skill bag-of-words derived from the Skill-Section Agent. Trained at the LR-optimal $C$ for a fair ablation against the plain LR.
+\item \textbf{Skill Augmented LR}: TF-IDF features concatenated with a binary skill bag-of-words derived from the Skill Section Agent. Trained at the LR optimal $C$ for a fair ablation against the plain LR.
 \item \textbf{Keyword baseline}: for each category, we extract the top 30 TF-IDF terms from the concatenated training corpus and predict the category with the largest token-set intersection at test time. This is the simplest screening method that any recruiter could implement by hand and serves as a sanity baseline.
 \end{enumerate}
 
-\subsection{Skill Miner: from-scratch Apriori}
-We implement Apriori from first principles in roughly 90 lines of Python (no \texttt{mlxtend}). Each resume's extracted skill list is one transaction. The algorithm proceeds level-wise: at each level $k$, candidate $k$-itemsets are generated by self-joining the frequent \\ $(k{-}1)$-itemsets and pruned by the anti-monotone closure rule (every $(k{-}1)$-subset must itself be frequent). We use \\ \texttt{min\_support}=0.05, \texttt{min\_confidence}=0.60, and \texttt{max\_k}=4. From the frequent itemsets we derive association rules of the form $X \rightarrow Y$ and report support, confidence, and lift for each.
+\subsection{Skill Miner: from scratch Apriori}
+We implement Apriori from first principles in roughly 90 lines of Python (no \texttt{mlxtend}). Each resume's extracted skill list is one transaction. The algorithm proceeds level wise: at each level $k$, candidate $k$-itemsets are generated by self joining the frequent \\ $(k{-}1)$-itemsets and pruned by the anti monotone closure rule (every $(k{-}1)$-subset must itself be frequent). We use \\ \texttt{min\_support}=0.05, \texttt{min\_confidence}=0.60, and \texttt{max\_k}=4. From the frequent itemsets we derive association rules of the form $X \rightarrow Y$ and report support, confidence, and lift for each.
 
 \begin{figure}[h]
 \centering
 \fbox{\parbox{0.92\linewidth}{\small\raggedright
-\textbf{Level-wise Apriori (our implementation):}\\[3pt]
+\textbf{Level wise Apriori (our implementation):}\\[3pt]
 \textbf{inputs:} transactions $T$, min support $s$, max level $K$\\[3pt]
 $L_1 \leftarrow \{ \{i\} : \mathrm{count}(i) \geq s\,|T|\}$\\
 $k \leftarrow 2$\\
 \textbf{while} $k \leq K$ \textbf{and} $L_{k-1} \neq \emptyset$:\\
-\hspace*{1em} $C_k \leftarrow$ self-join$(L_{k-1})$\\
+\hspace*{1em} $C_k \leftarrow$ self join$(L_{k-1})$\\
 \hspace*{1em} prune $c \in C_k$ unless every $(k{-}1)$-subset is in $L_{k-1}$\\
 \hspace*{1em} count support of each surviving $c$ over $T$\\
 \hspace*{1em} $L_k \leftarrow \{ c : \mathrm{count}(c) \geq s\,|T|\}$;\quad $k \leftarrow k + 1$\\
@@ -159,18 +159,18 @@ $k \leftarrow 2$\\
 \label{fig:apriori-pseudo}
 \end{figure}
 
-\subsection{Resume Clusterer: K-means with silhouette}
-The same TF-IDF representation that drives classification is reused for unsupervised structure discovery. We run K-means at \\ $k \in \{10, 16, 24, 32\}$ on a sub-sample of 1{,}500 resumes (silhouette scoring is $O(n^2)$, hence the cap). For each $k$, we record two complementary signals: the silhouette score, which captures intrinsic cohesion-versus-separation, and \textit{purity}, which captures alignment with the human category labels. Purity is the standard sum-of-cluster-maxes divided by $n$.
+\subsection{Resume Clusterer: K means with silhouette}
+The same TF-IDF representation that drives classification is reused for unsupervised structure discovery. We run K means at \\ $k \in \{10, 16, 24, 32\}$ on a sub-sample of 1{,}500 resumes (silhouette scoring is $O(n^2)$, hence the cap). For each $k$, we record two complementary signals: the silhouette score, which captures intrinsic cohesion versus separation, and \textit{purity}, which captures alignment with the human category labels. Purity is the standard sum of cluster maxes divided by $n$.
 
-\subsection{Skill-overlap @ k: a domain-specific metric}
-Classification accuracy alone cannot tell a recruiter whether a candidate has the skills the role actually demands. We therefore define skill-overlap @ $k$ as
+\subsection{Skill overlap @ k: a domain specific metric}
+Classification accuracy alone cannot tell a recruiter whether a candidate has the skills the role actually demands. We therefore define skill overlap @ $k$ as
 \[
 \mathrm{Overlap}_k(r, c) = \frac{|\mathrm{TopK}_c \cap \mathrm{Skills}(r)|}{k},
 \]
 where $\mathrm{TopK}_c$ is the set of the $k$ most frequently mentioned skills in category $c$ across the training set, and $\mathrm{Skills}(r)$ is the agent's extracted skill list for resume $r$. We aggregate per category by averaging across all resumes labelled $c$ and report the macro mean across all 24 categories. This metric is computed against the agent's own skill output, so it stresses both extraction and demand alignment.
 
-\subsection{Evaluation and confusable-pair analysis}
-The Evaluator collects all metrics into a single \texttt{metrics.json} blob. Beyond the macro-F1, accuracy, and top-3 accuracy of each classifier, it computes the confusion-pair counts: pairs of categories that the winning classifier most frequently swaps. This is a qualitative diagnostic: high-confusion pairs often indicate genuine overlap in vocabulary rather than a model deficiency.
+\subsection{Evaluation and confusable pair analysis}
+The Evaluator collects all metrics into a single \texttt{metrics.json} blob. Beyond the macro-F1, accuracy, and top 3 accuracy of each classifier, it computes the confusion pair counts: pairs of categories that the winning classifier most frequently swaps. This is a qualitative diagnostic: high confusion pairs often indicate genuine overlap in vocabulary rather than a model deficiency.
 
 %% =================================================================
 \section{Results}\label{sec:results}
@@ -180,10 +180,10 @@ All numbers below are computed on the held-out test split (n=373), and all figur
 
 \subsection{Classification}
 
-Table~\ref{tab:classifiers} summarizes the five classifiers. Random Forest is the \\ strongest in every metric except top-3 accuracy, where it is statistically tied with the calibrated SVM. The plain TF-IDF $+$ LR baseline reaches a respectable 0.620 macro-F1, the SVM gains roughly three points, and the Random Forest gains a further four. The keyword baseline trails the strongest classifier by 28 macro-F1 points, which validates the move from hand-crafted heuristics to learned models.
+Table~\ref{tab:classifiers} summarizes the five classifiers. Random Forest is the \\ strongest in every metric except top 3 accuracy, where it is statistically tied with the calibrated SVM. The plain TF-IDF $+$ LR baseline reaches a respectable 0.620 macro-F1, the SVM gains roughly three points, and the Random Forest gains a further four. The keyword baseline trails the strongest classifier by 28 macro-F1 points, which validates the move from hand crafted heuristics to learned models.
 
 \begin{table}[h]
-\caption{Test-set performance of the five screening classifiers. RF is the winner; the skill-augmented LR \emph{underperforms} plain LR (discussed in Section~\ref{sec:discussion}).}
+\caption{Test set performance of the five screening classifiers. RF is the winner; the skill augmented LR \emph{underperforms} plain LR (discussed in Section~\ref{sec:discussion}).}
 \label{tab:classifiers}
 \small
 \begin{tabular}{lccc}
@@ -193,7 +193,7 @@ Model & Macro F1 & Accuracy & Top-3 Acc.\\
 Random Forest        & \textbf{0.690} & \textbf{0.756} & \textbf{0.925} \\
 Linear SVM           & 0.651 & 0.702 & 0.920 \\
 Logistic Regression  & 0.620 & 0.665 & 0.895 \\
-Skill-Augmented LR   & 0.533 & 0.579 & 0.810 \\
+Skill Augmented LR   & 0.533 & 0.579 & 0.810 \\
 Keyword baseline     & 0.407 & 0.426 &  --   \\
 \bottomrule
 \end{tabular}
@@ -206,35 +206,35 @@ Keyword baseline     & 0.407 & 0.426 &  --   \\
 \label{fig:classifier-comparison}
 \end{figure}
 
-Figure~\ref{fig:per-cat-f1} breaks the Random Forest result down by category. Performance is strongly bimodal: 13 categories exceed 0.75 F1, while two collapse to zero (\textsc{arts} and \textsc{bpo}, both with low support and severe semantic overlap with neighbouring categories). The best performers, \textsc{designer} (0.94) and \textsc{business-development} (0.91), are categories with distinctive vocabulary; the weakest are categories whose resumes read like other categories.
+Figure~\ref{fig:per-cat-f1} breaks the Random Forest result down by category. Performance is strongly bimodal: 13 categories exceed 0.75 F1, while two collapse to zero (\textsc{arts} and \textsc{bpo}, both with low support and severe semantic overlap with neighbouring categories). The best performers, \textsc{designer} (0.94) and \textsc{business development} (0.91), are categories with distinctive vocabulary; the weakest are categories whose resumes read like other categories.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\linewidth]{per_category_f1.png}
-\caption{Per-category F1 of the Random Forest classifier on the test set, sorted ascending.}
+\caption{Per category F1 of the Random Forest classifier on the test set, sorted ascending.}
 \label{fig:per-cat-f1}
 \end{figure}
 
 \paragraph{Confusable pairs.}
-The five most frequent confusion pairs on the RF test predictions are: \textsc{arts}{\,$\leftrightarrow$\,}\textsc{teacher} (9 errors), \textsc{apparel}{\,$\leftrightarrow$\,} \\ \textsc{sales} (4), \textsc{accountant}{\,$\leftrightarrow$\,}\textsc{consultant} (3), \textsc{digital-media}{\,$\leftrightarrow$\,} \\ \textsc{public-relations} (3), and \textsc{construction}{\,$\leftrightarrow$\,}\textsc{engineering} (2). \\These pairs are intuitively reasonable and probably reflect genuine shared vocabulary (an art teacher's resume and an art-school applicant's resume contain similar terms). They are diagnostic, not bugs.
+The five most frequent confusion pairs on the RF test predictions are: \textsc{arts}{\,$\leftrightarrow$\,}\textsc{teacher} (9 errors), \textsc{apparel}{\,$\leftrightarrow$\,} \\ \textsc{sales} (4), \textsc{accountant}{\,$\leftrightarrow$\,}\textsc{consultant} (3), \textsc{digital media}{\,$\leftrightarrow$\,} \\ \textsc{public relations} (3), and \textsc{construction}{\,$\leftrightarrow$\,}\textsc{engineering} (2). \\These pairs are intuitively reasonable and probably reflect genuine shared vocabulary (an art teacher's resume and an art school applicant's resume contain similar terms). They are diagnostic, not bugs.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\linewidth]{confusion_matrix_random_forest.png}
-\caption{Confusion matrix of the Random Forest classifier on the test split. The diagonal dominates, with the most prominent off-diagonal mass concentrated on the \textsc{arts}{\,$\leftrightarrow$\,}\textsc{teacher} cell.}
+\caption{Confusion matrix of the Random Forest classifier on the test split. The diagonal dominates, with the most prominent off diagonal mass concentrated on the \textsc{arts}{\,$\leftrightarrow$\,}\textsc{teacher} cell.}
 \label{fig:confusion}
 \end{figure}
 
-\subsection{Skill extraction and skill-overlap}
+\subsection{Skill extraction and skill overlap}
 
-Against the 16-resume gold set the Skill-Section Agent achieves precision 0.346 and recall 0.532, for an F1 of 0.419. Recall comfortably exceeds precision, which matches the expected behavior: when the agent finds a skills section, it captures most of the items, but it sometimes catches non-skill fragments adjacent to bullet markers. The vocabulary-fallback path tends to over-recall on common soft-skill words like \textit{communication} and \textit{leadership}.
+Against the 16 resume gold set the Skill Section Agent achieves precision 0.346 and recall 0.532, for an F1 of 0.419. Recall comfortably exceeds precision, which matches the expected behavior: when the agent finds a skills section, it captures most of the items, but it sometimes catches non skill fragments adjacent to bullet markers. The vocabulary fallback path tends to over recall on common soft skill words like \textit{communication} and \textit{leadership}.
 
 The skill-overlap @ 10 metric scores the macro mean at 0.264 across categories. The categories with the highest overlap \\ (\textsc{accountant} 0.38, \textsc{hr} 0.34, \textsc{finance} 0.32) are those with concentrated, technical vocabularies; the lowest (\textsc{automobile} 0.20, \textsc{arts} 0.20) are categories where the canonical skills are diffuse or implicitly demonstrated rather than named.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.94\linewidth]{skill_overlap_at_k.png}
-\caption{Per-category skill-overlap at $k{=}10$, ranked. Higher means resumes in that category typically demonstrate more of the category's most-demanded skills.}
+\caption{Per category skill overlap at $k{=}10$, ranked. Higher means resumes in that category typically demonstrate more of the category's most demanded skills.}
 \label{fig:overlap}
 \end{figure}
 
@@ -245,25 +245,25 @@ Apriori produces 18 frequent singletons, 42 frequent pairs, and 15 frequent trip
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.96\linewidth]{apriori_rules.png}
-\caption{Top association rules by lift produced by our from-scratch Apriori implementation at \texttt{min\_support}=0.05, \texttt{min\_confidence}=0.60.}
+\caption{Top association rules by lift produced by our from scratch Apriori implementation at \texttt{min\_support}=0.05, \texttt{min\_confidence}=0.60.}
 \label{fig:apriori}
 \end{figure}
 
-\subsection{K-means clustering}
+\subsection{K means clustering}
 
-The silhouette scores across the four candidate values of $k$ are 0.020, 0.021, 0.018, and 0.013 for $k$=10, 16, 24, 32 respectively. These values are uniformly low, which tells us that resume language is highly overlapping in the TF-IDF space; even the best cluster shape is barely separated. \textit{Purity}, the alignment to the supervised category labels, tells a more encouraging story: it climbs monotonically from 0.32 ($k$=10) to 0.43 ($k$=32), well above chance ($1/24 \approx 0.042$). Some clusters at $k$=16 are remarkably pure: cluster 13 is 98\% \textsc{chef}, cluster 7 is 62\% \textsc{information-technology}, and cluster 14 is 61\% \textsc{hr}. Other clusters mix several adjacent categories; cluster 12 is the most diffuse, with \textsc{sales} appearing in only 15\% of its members.
+The silhouette scores across the four candidate values of $k$ are 0.020, 0.021, 0.018, and 0.013 for $k$=10, 16, 24, 32 respectively. These values are uniformly low, which tells us that resume language is highly overlapping in the TF-IDF space; even the best cluster shape is barely separated. \textit{Purity}, the alignment to the supervised category labels, tells a more encouraging story: it climbs monotonically from 0.32 ($k$=10) to 0.43 ($k$=32), well above chance ($1/24 \approx 0.042$). Some clusters at $k$=16 are remarkably pure: cluster 13 is 98\% \textsc{chef}, cluster 7 is 62\% \textsc{information technology}, and cluster 14 is 61\% \textsc{hr}. Other clusters mix several adjacent categories; cluster 12 is the most diffuse, with \textsc{sales} appearing in only 15\% of its members.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\linewidth]{cluster_sweep.png}
-\caption{K-means sweep over $k \in \{10, 16, 24, 32\}$. Silhouette (left axis, blue) is uniformly low and peaks weakly at $k{=}16$; purity (right axis, brown) climbs monotonically with $k$.}
+\caption{K means sweep over $k \in \{10, 16, 24, 32\}$. Silhouette (left axis, blue) is uniformly low and peaks weakly at $k{=}16$; purity (right axis, brown) climbs monotonically with $k$.}
 \label{fig:cluster-sweep}
 \end{figure}
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\linewidth]{cluster_alignment.png}
-\caption{Cluster-to-category alignment at $k{=}16$. Each bar is a cluster's purity (the share of the dominant ground-truth category in the cluster).}
+\caption{Cluster to category alignment at $k{=}16$. Each bar is a cluster's purity (the share of the dominant ground truth category in the cluster).}
 \label{fig:cluster-align}
 \end{figure}
 
@@ -271,24 +271,24 @@ The silhouette scores across the four candidate values of $k$ are 0.020, 0.021, 
 \section{Discussion}\label{sec:discussion}
 %% =================================================================
 
-\subsection{Why the skill-augmented LR underperformed}
-The most counterintuitive result is that adding the extracted skill list as auxiliary binary features to the TF-IDF representation \emph{reduced} macro-F1 by 9 points (0.620 to 0.533). We considered several explanations and believe the dominant one is feature redundancy combined with noise. The TF-IDF representation already contains the surface forms of the skill words; concatenating a sparse boolean feature vector that imperfectly encodes the same information (precision only 0.346) gives the optimizer two views of overlapping evidence, one of which is wrong roughly two thirds of the time it fires. With \texttt{class\_weight}=balanced, the model is encouraged to treat rare categories aggressively, and the noisy auxiliary features get amplified. This is consistent with the broader finding in the feature-engineering literature that adding noisy auxiliary features without explicit gating can hurt linear models. A natural follow-up is to weight or gate the auxiliary signal, which we leave to future work.
+\subsection{Why the skill augmented LR underperformed}
+The most counterintuitive result is that adding the extracted skill list as auxiliary binary features to the TF-IDF representation \emph{reduced} macro-F1 by 9 points (0.620 to 0.533). We considered several explanations and believe the dominant one is feature redundancy combined with noise. The TF-IDF representation already contains the surface forms of the skill words; concatenating a sparse boolean feature vector that imperfectly encodes the same information (precision only 0.346) gives the optimizer two views of overlapping evidence, one of which is wrong roughly two thirds of the time it fires. With \texttt{class\_weight}=balanced, the model is encouraged to treat rare categories aggressively, and the noisy auxiliary features get amplified. This is consistent with the broader finding in the feature engineering literature that adding noisy auxiliary features without explicit gating can hurt linear models. A natural follow up is to weight or gate the auxiliary signal, which we leave to future work.
 
 \subsection{Why classification fails for some categories}
-Two categories collapse to F1 of zero: \textsc{arts} (15 test supports) and \textsc{bpo} (3 test supports). \textsc{bpo} simply has too little data; with three test resumes and an industry whose vocabulary is largely service-language (\textit{customer}, \textit{communication}, \textit{operations}), any classifier \\ trained on the same vocabulary will route those three resumes to a more populous neighbouring category. \textsc{arts} is more interesting: it is consistently confused with \textsc{teacher}, which suggests that ``art teacher'' resumes appear in both training distributions and dilute the signal. A category re-design (merging or hierarchical labels) is probably more productive than a model change.
+Two categories collapse to F1 of zero: \textsc{arts} (15 test supports) and \textsc{bpo} (3 test supports). \textsc{bpo} simply has too little data; with three test resumes and an industry whose vocabulary is largely service language (\textit{customer}, \textit{communication}, \textit{operations}), any classifier \\ trained on the same vocabulary will route those three resumes to a more populous neighbouring category. \textsc{arts} is more interesting: it is consistently confused with \textsc{teacher}, which suggests that ``art teacher'' resumes appear in both training distributions and dilute the signal. A category re-design (merging or hierarchical labels) is probably more productive than a model change.
 
 \subsection{Clustering is intrinsically weak but extrinsically meaningful}
-The combination of low silhouette and respectable purity tells us something interesting about the corpus. In the TF-IDF geometry, resumes do not form well-separated globular clusters; they form a cloud with soft local densities. But those local densities mostly correspond to occupational categories, even when the boundaries are fuzzy. A practical implication for production deployment is that unsupervised resume clustering can be useful for exploratory grouping (\textit{which resumes look most like each other?}), but is not by itself a substitute for supervised classification.
+The combination of low silhouette and respectable purity tells us something interesting about the corpus. In the TF-IDF geometry, resumes do not form well separated globular clusters; they form a cloud with soft local densities. But those local densities mostly correspond to occupational categories, even when the boundaries are fuzzy. A practical implication for production deployment is that unsupervised resume clustering can be useful for exploratory grouping (\textit{which resumes look most like each other?}), but is not by itself a substitute for supervised classification.
 
-\subsection{ATLAS / 11: an analyst-facing operator console}
+\subsection{ATLAS / 11: an analyst facing operator console}
 \label{sec:atlas}
-The numerical outputs of the pipeline are useful, but a recruiter does not work in JSON files. We built a dark-themed analyst console, ATLAS / 11, that surfaces the same pipeline outputs through a browser-native interface (vanilla HTML/CSS/JS, no framework). Figure~\ref{fig:atlas} shows the Dashboard view in operation. Three views are available:
+The numerical outputs of the pipeline are useful, but a recruiter does not work in JSON files. We built a dark themed analyst console, ATLAS / 11, that surfaces the same pipeline outputs through a browser native interface (vanilla HTML/CSS/JS, no framework). Figure~\ref{fig:atlas} shows the Dashboard view in operation. Three views are available:
 \begin{itemize}
-\item \textbf{§01 Dashboard} (Figure~\ref{fig:atlas}): per-candidate review for a target requisition. The left column lists candidates ranked by match score, with a teal-to-amber bar indicating skill coverage. The center panel shows the active candidate's extracted skills colour-coded as \textit{match}, \textit{gap}, or \textit{extra}, and an agent-by-agent score breakdown. The right column surfaces bias flags (above the configured 0.20 severity threshold) and lineage metadata.
-\item \textbf{§02 Mining}: population-level analysis. A 15$\times$15 co-occurrence matrix, the skill cluster graph, a frequency histogram of pairs, and a sortable association-rules table with support, confidence, and lift columns.
-\item \textbf{§03 Pipeline}: pipeline health and the model leaderboard. Each of the four agent nodes shows status, last-run latency, and confidence. The most-confusable category pairs from the Random Forest test predictions are listed at the bottom for diagnostic review.
+\item \textbf{§01 Dashboard} (Figure~\ref{fig:atlas}): per candidate review for a target requisition. The left column lists candidates ranked by match score, with a teal to amber bar indicating skill coverage. The center panel shows the active candidate's extracted skills colour coded as \textit{match}, \textit{gap}, or \textit{extra}, and an agent by agent score breakdown. The right column surfaces bias flags (above the configured 0.20 severity threshold) and lineage metadata.
+\item \textbf{§02 Mining}: population level analysis. A 15$\times$15 \\ co-occurrence matrix, the skill cluster graph, a frequency histogram of pairs, and a sortable association rules table with support, confidence, and lift columns.
+\item \textbf{§03 Pipeline}: pipeline health and the model leaderboard. Each of the four agent nodes shows status, last run latency, and confidence. The most confusable category pairs from the Random Forest test predictions are listed at the bottom for diagnostic review.
 \end{itemize}
-A built-in operator's guide, accessible via the \texttt{?} key, explains the colour legend (teal $=$ match, amber $=$ gap, red $=$ bias signal), defines technical terms (macro-F1, top-3 accuracy, lift, skill-overlap @ k), and lists the keyboard shortcuts (\texttt{1}/\texttt{2}/\texttt{3} to switch views, \texttt{L} to toggle the agent log drawer, $\uparrow$/$\downarrow$ to move through candidates). The console is intentionally not a marketing surface; the visual decisions trace back to data-density and analyst-attention concerns rather than to brand identity, and the colour palette is restricted to muted neutrals plus a single surgical teal accent.
+A built in operator's guide, accessible via the \texttt{?} key, explains the colour legend (teal $=$ match, amber $=$ gap, red $=$ bias signal), defines technical terms (macro-F1, top 3 accuracy, lift, skill overlap @ k), and lists the keyboard shortcuts (\texttt{1}/\texttt{2}/\texttt{3} to switch views, \texttt{L} to toggle the agent log drawer, $\uparrow$/$\downarrow$ to move through candidates). The console is intentionally not a marketing surface; the visual decisions trace back to data density and analyst attention concerns rather than to brand identity, and the colour palette is restricted to muted neutrals plus a single surgical teal accent.
 
 \begin{figure}[h]
 \centering
@@ -298,16 +298,16 @@ A built-in operator's guide, accessible via the \texttt{?} key, explains the col
 \end{figure}
 
 \subsection{Limitations}
-Three limitations are worth flagging. First, the gold set is small (16 resumes), and its construction was semi-automated rather than fully manual; precision and recall numbers for the Skill-Section Agent should be read as estimates rather than tight bounds. Second, the corpus is itself biased: the categories were assigned by the dataset author and may not reflect any specific employer's taxonomy. Third, our bias detector is a placeholder; serious deployment would require a richer fairness battery covering disparate impact across protected attributes, not just severity-thresholded heuristics.
+Three limitations are worth flagging. First, the gold set is small (16 resumes), and its construction was semi automated rather than fully manual; precision and recall numbers for the Skill Section Agent should be read as estimates rather than tight bounds. Second, the corpus is itself biased: the categories were assigned by the dataset author and may not reflect any specific employer's taxonomy. Third, our bias detector is a placeholder; serious deployment would require a richer fairness battery covering disparate impact across protected attributes, not just severity thresholded heuristics.
 
 \subsection{Future work}
-We see four near-term extensions. (1) Replace the regex skill extractor with a small NER model trained on the gold set we built, and quantify the lift in skill-overlap @ k. (2) Add a calibrated uncertainty signal to the Screening Agent so that a borderline classification is flagged for human review rather than auto-rejected. (3) Run Apriori on \emph{category-conditioned} transactions to surface category-specific skill bundles (the current rules are corpus-wide). (4) Replace the K-means clusterer with HDBSCAN, which does not require $k$ and is more comfortable with non-globular structure of the kind we observed.
+We see four near term extensions. (1) Replace the regex skill extractor with a small NER model trained on the gold set we built, and quantify the lift in skill overlap @ k. (2) Add a calibrated uncertainty signal to the Screening Agent so that a borderline classification is flagged for human review rather than auto rejected. (3) Run Apriori on \emph{category-conditioned} transactions to surface category specific skill bundles (the current rules are corpus wide). (4) Replace the K means clusterer with HDBSCAN, which does not require $k$ and is more comfortable with non globular structure of the kind we observed.
 
 %% =================================================================
 \section{Conclusion}\label{sec:conclusion}
 %% =================================================================
 
-We presented a four-agent pipeline for resume screening and skill mining that is small enough to read end-to-end, transparent enough to audit, and competitive on the public Kaggle resume corpus. Random Forest on TF-IDF reaches macro-F1 0.690 and top-3 accuracy 0.925 across 24 categories, exceeding a keyword baseline by 28 macro-F1 points. A from-scratch Apriori implementation produces 27 association rules over the extracted skill lists, including strong cross-category dependencies such as \textit{social media} $\rightarrow$ \textit{marketing} (lift 2.96). K-means on the same TF-IDF representation reaches purity 0.40 against the human labels, an order of magnitude above chance, despite weak intrinsic separation. We also reported a deliberately negative result: concatenating extracted skill features onto the TF-IDF representation hurts the classifier, a finding that motivates more careful auxiliary-feature design. All code, the pipeline driver, the operator console, the gold annotations, and the figures used in this paper are reproduced from a single command, and the project is exposed through the ATLAS / 11 console for downstream analysts.
+We presented a four agent pipeline for resume screening and skill mining that is small enough to read end to end, transparent enough to audit, and competitive on the public Kaggle resume corpus. Random Forest on TF-IDF reaches macro-F1 0.690 and top 3 accuracy 0.925 across 24 categories, exceeding a keyword baseline by 28 macro-F1 points. A from scratch Apriori implementation produces 27 association rules over the extracted skill lists, including strong cross category dependencies such as \textit{social media} $\rightarrow$ \textit{marketing} (lift 2.96). K means on the same TF-IDF representation reaches purity 0.40 against the human labels, an order of magnitude above chance, despite weak intrinsic separation. We also reported a deliberately negative result: concatenating extracted skill features onto the TF-IDF representation hurts the classifier, a finding that motivates more careful auxiliary feature design. All code, the pipeline driver, the operator console, the gold annotations, and the figures used in this paper are reproduced from a single command, and the project is exposed through the ATLAS / 11 console for downstream analysts.
 
 \begin{acks}
 We thank Prof.\ Wei and the CSE 572 teaching staff for guidance on scope, evaluation criteria, and use of the ACM template. The Kaggle Resume Dataset was released by Snehaan Bhawal under the Kaggle CC0 license.
