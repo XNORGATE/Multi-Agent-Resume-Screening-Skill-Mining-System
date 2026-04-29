@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>ATLAS / 11 · Resume Intelligence Console</title>
+<meta name="description" content="Multi-agent resume screening and skill mining console. ATLAS / 11 by Group 11.">
+
+<!-- Geist + Geist Mono via Google Fonts: Vercel's technical-editorial pair, designed for data-dense UIs. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ==================== TOP STATUS STRIP ==================== -->
+  <header class="status-strip">
+    <a href="#" class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-text"><strong>ATLAS</strong> <span>/ 11</span></span>
+    </a>
+
+    <nav aria-label="Primary">
+      <button class="tab" data-view="dashboard" aria-current="page">§01 Dashboard</button>
+      <button class="tab" data-view="mining"    aria-current="false">§02 Mining</button>
+      <button class="tab" data-view="pipeline"  aria-current="false">§03 Pipeline</button>
+    </nav>
+
+    <div class="meta">
+      <span class="live-indicator">
+        <span class="live-dot"></span>
+        <span>Live · <span class="num"><span id="run-count">1</span>/<span id="total-agents">4</span></span> agents</span>
+      </span>
+      <span>Run <time class="num" id="last-run">2026-04-27 17:41Z</time></span>
+      <button class="help-button" id="help-button" aria-label="Open operator's guide" title="Operator's guide (?)">
+        <span class="num">?</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== FIRST-VISIT HINT ==================== -->
+  <div class="first-hint" id="first-hint" role="status" aria-live="polite">
+    <span>New here? Press <kbd>?</kbd> for the operator's guide. <button id="hint-tour" class="hint-link">Take a tour</button></span>
+    <button id="hint-close" class="hint-close" aria-label="Dismiss">×</button>
+  </div>
+
+  <!-- ==================== PIPELINE STATUS ROW ==================== -->
+  <section class="pipeline-row" aria-label="Pipeline status">
+    <span class="row-label"><span class="seg">§</span>Pipeline</span>
+    <div class="agent-chips" id="agent-chips" role="list"></div>
+    <div class="pipeline-meta">
+      <span>Macro F1 <span class="num">0.690</span></span>
+      <span>Top-3 <span class="num">0.925</span></span>
+      <span>Coverage <span class="num">2483/2483</span></span>
+    </div>
+  </section>
+
+  <!-- ==================== BIAS ALERT (slides down when severity > threshold) ==================== -->
+  <aside class="bias-strip" id="bias-strip" role="alert" aria-live="polite">
+    <span class="bias-icon" aria-hidden="true"></span>
+    <strong id="bias-label">bias signal</strong>
+    <span id="bias-text" class="num">…</span>
+    <span class="bias-meter" id="bias-meter" aria-hidden="true"></span>
+    <span class="num" id="bias-severity"></span>
+    <button class="bias-dismiss" id="bias-dismiss" aria-label="Dismiss alert"></button>
+  </aside>
+
+  <!-- ==================== VIEWS ==================== -->
+  <main class="views">
+
+    <!-- ============= DASHBOARD ============= -->
+    <section class="view is-active" id="view-dashboard" aria-label="Command dashboard">
+      <div class="dashboard">
+
+        <!-- LEFT: candidates -->
+        <div class="col">
+          <div class="col-header">
+            <h2><span class="seg">§01.A</span>Candidates</h2>
+            <span class="count num" id="candidate-count">028</span>
+          </div>
+          <div class="role-switch" id="role-switch" role="toolbar" aria-label="Active role"></div>
+          <div class="candidate-list" id="candidate-list" role="list"></div>
+        </div>
+
+        <!-- CENTER: profile -->
+        <div class="col">
+          <section class="profile" id="profile" aria-label="Selected candidate">
+            <header class="profile-head">
+              <div>
+                <span class="label" id="profile-cat">CATEGORY</span>
+                <h1>
+                  <span id="profile-name">—</span>
+                  <span class="id" id="profile-id">R-00000</span>
+                </h1>
+                <p class="num" style="margin-top: var(--s-2); color: var(--text-muted); font-size: var(--text-sm); letter-spacing: 0.04em;">
+                  Target · <span id="role-label">—</span> · <span id="role-code">—</span>
+                </p>
+              </div>
+              <div class="match-readout">
+                <span class="label">Match score</span>
+                <div class="value" id="match-value">0.00</div>
+                <span class="delta num" id="match-delta">—</span>
+              </div>
+            </header>
+
+            <div class="profile-body">
+              <div>
+                <div class="section-label">
+                  <span><span class="seg">§01.B</span>Extracted Skills</span>
+                  <span class="meta"><span id="match-pct">0%</span> required match</span>
+                </div>
+                <div class="skills-grid" id="skill-grid"></div>
+
+                <div class="section-label" style="margin-top: var(--s-8);">
+                  <span><span class="seg">§01.C</span>Agent Score Breakdown</span>
+                  <span class="meta">range 0.00 / 1.00</span>
+                </div>
+                <div class="agent-rows" id="agent-rows"></div>
+              </div>
+
+              <aside>
+                <div class="section-label">
+                  <span><span class="seg">§01.D</span>Bias Flags</span>
+                  <span class="meta">threshold 0.20</span>
+                </div>
+                <div class="flag-list" id="flag-list"></div>
+
+                <div class="section-label" style="margin-top: var(--s-8);">
+                  <span><span class="seg">§01.E</span>Lineage</span>
+                  <span class="meta">utc</span>
+                </div>
+                <div class="agent-rows" style="font-family: var(--font-mono); font-size: 11px;">
+                  <div class="agent-row" style="border: 0; padding: var(--s-1) 0;">
+                    <span style="color: var(--text-muted);">submitted</span>
+                    <span style="background: transparent; height: 1px;"></span>
+                    <span class="num" id="profile-meta-time">—</span>
+                  </div>
+                  <div class="agent-row" style="border: 0; padding: var(--s-1) 0;">
+                    <span style="color: var(--text-muted);">runtime</span>
+                    <span style="background: transparent; height: 1px;"></span>
+                    <span class="num" id="profile-meta-runtime">—</span>
+                  </div>
+                  <div class="agent-row" style="border: 0; padding: var(--s-1) 0;">
+                    <span style="color: var(--text-muted);">model</span>
+                    <span style="background: transparent; height: 1px;"></span>
+                    <span class="num">random_forest</span>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </section>
+        </div>
+
+        <!-- RIGHT: distribution -->
+        <div class="col right-col">
+          <div class="col-header">
+            <h2><span class="seg">§01.F</span>Skill Demand</h2>
+            <span class="count num">TOP 10</span>
+          </div>
+          <div class="right-col-body">
+            <p style="font-size: var(--text-xs); letter-spacing: 0.06em; color: var(--text-muted); text-transform: uppercase;">
+              For role · <span class="num" style="color: var(--text-secondary);" id="role-label-2">—</span>
+            </p>
+            <div class="distribution-bars" id="distribution"></div>
+
+            <div class="gauge">
+              <div>
+                <div><span class="num-large" id="gauge-num">00</span><span class="caption" id="gauge-total" style="margin-left: 6px;">/ 28</span></div>
+                <div class="caption" style="margin-top: 4px;">Above 60% match</div>
+              </div>
+              <div class="ring" aria-hidden="true">
+                <svg viewBox="0 0 64 64" width="64" height="64">
+                  <circle class="track" cx="32" cy="32" r="28"/>
+                  <circle class="fill" id="gauge-ring-fill" cx="32" cy="32" r="28"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============= MINING ============= -->
+    <section class="view" id="view-mining" aria-label="Skill mining">
+      <div class="mining">
+
+        <header class="reveal">
+          <h2><span class="seg">§02</span>Skill Mining</h2>
+          <h1 class="mining-h1">Co-occurrence, clusters, and association rules across 2,483 resumes.</h1>
+          <p class="mining-sub">Skill tokens are extracted by the regex Skill-Section Agent (precision 0.346, recall 0.532) with a vocabulary fallback when sections are absent. Pairwise counts include only pairs appearing in 3 or more resumes.</p>
+        </header>
+
+        <section class="reveal">
+          <div class="section-label">
+            <span><span class="seg">§02.A</span>Co-occurrence Matrix</span>
+            <span class="meta">15 × 15 — top tokens by frequency</span>
+          </div>
+          <div class="heatmap" id="heatmap"></div>
+        </section>
+
+        <section class="reveal">
+          <div class="section-label">
+            <span><span class="seg">§02.B</span>Skill Cluster Graph</span>
+            <span class="meta">edge = co-mention &gt; 200</span>
+          </div>
+          <div class="cluster" id="cluster"></div>
+        </section>
+
+        <div class="mining-grid">
+          <section class="reveal">
+            <div class="section-label">
+              <span><span class="seg">§02.C</span>Pair Frequency</span>
+              <span class="meta">top 12</span>
+            </div>
+            <div class="histogram" id="histogram"></div>
+          </section>
+
+          <section class="reveal">
+            <div class="section-label">
+              <span><span class="seg">§02.D</span>Association Rules</span>
+              <span class="meta">support · confidence · lift</span>
+            </div>
+            <table class="rules-table" id="rules">
+              <thead>
+                <tr>
+                  <th>Rule</th>
+                  <th style="text-align: right;">Sup.</th>
+                  <th style="text-align: right;">Conf.</th>
+                  <th style="text-align: right;">Lift</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </section>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============= PIPELINE ============= -->
+    <section class="view" id="view-pipeline" aria-label="Agent pipeline">
+      <div class="pipeline">
+        <header class="reveal">
+          <h2><span class="seg">§03</span>Agent Pipeline</h2>
+          <h1 class="mining-h1">Four cooperating agents over a shared DataFrame contract.</h1>
+          <p class="mining-sub">Preprocessing → Skill-Section → Screening → Skill Miner. Each agent emits a typed augmentation; downstream agents read by column name. Failures are isolated to a single station.</p>
+        </header>
+
+        <div class="pipeline-canvas reveal" id="pipeline-canvas"></div>
+
+        <div class="pipeline-detail">
+          <section class="detail-card reveal">
+            <h3>MODEL LEADERBOARD</h3>
+            <table class="rules-table" id="detail-models">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th style="text-align: right;">Macro F1</th>
+                  <th style="text-align: right;">Acc.</th>
+                  <th style="text-align: right;">Top-3</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </section>
+
+          <section class="detail-card reveal" id="detail-categories">
+          </section>
+        </div>
+
+        <section class="reveal">
+          <div class="section-label">
+            <span><span class="seg">§03.B</span>Confusable Categories</span>
+            <span class="meta">test set · errors</span>
+          </div>
+          <div class="confuse-grid" id="confuse-grid"></div>
+        </section>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== HELP PANEL (slide-in from right) ==================== -->
+  <aside class="help-panel" id="help-panel" aria-label="Operator's guide" aria-hidden="true">
+    <header class="help-head">
+      <div>
+        <span class="help-tag num">§00 / OPERATOR'S GUIDE</span>
+        <h2 class="help-title">How to read this console</h2>
+      </div>
+      <button class="help-close" id="help-close" aria-label="Close guide">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </header>
+
+    <div class="help-body">
+
+      <section class="help-section">
+        <h3>What this is</h3>
+        <p>ATLAS / 11 is the operator console for the multi-agent resume screening pipeline. Four agents process resumes against a target job role; this UI shows the result of that analysis. The data you see is computed by <code>pipeline.py</code> running over the Kaggle Resume Dataset (2,483 resumes, 24 categories).</p>
+      </section>
+
+      <section class="help-section">
+        <h3>Three views, three jobs</h3>
+        <ol class="help-steps">
+          <li>
+            <span class="step-num num">§01</span>
+            <div>
+              <strong>Dashboard</strong> — review individual candidates against a target role. Use this to compare resumes and inspect bias flags.
+            </div>
+          </li>
+          <li>
+            <span class="step-num num">§02</span>
+            <div>
+              <strong>Mining</strong> — population-level skill analysis. Co-occurrence matrix, skill clusters, frequency histogram, and IF-THEN association rules.
+            </div>
+          </li>
+          <li>
+            <span class="step-num num">§03</span>
+            <div>
+              <strong>Pipeline</strong> — health and performance of the four agents. Model leaderboard and confusable-category diagnostics.
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section class="help-section">
+        <h3>How to use the dashboard</h3>
+        <ol class="help-steps numbered">
+          <li><div><strong>Pick a target role</strong> from the role pills (top-left, mono codes like IR-104). The candidate list re-ranks against that role.</div></li>
+          <li><div><strong>Click any candidate row</strong>. The center panel updates with their extracted skills, agent score breakdown, and bias flags.</div></li>
+          <li><div><strong>Read the skills grid</strong>: the legend below explains color coding.</div></li>
+          <li><div><strong>Check bias flags</strong>: any entry above 0.20 severity is surfaced. The strip at top of page also shows the highest-severity flag for the selected candidate.</div></li>
+          <li><div><strong>Open the §04 drawer</strong> at the bottom for raw agent log lines.</div></li>
+        </ol>
+      </section>
+
+      <section class="help-section">
+        <h3>Color &amp; state legend</h3>
+        <div class="legend-grid">
+          <div class="legend-item"><span class="legend-swatch swatch-match"></span><div><strong>Match</strong><span>Required skill present in resume</span></div></div>
+          <div class="legend-item"><span class="legend-swatch swatch-gap"></span><div><strong>Gap</strong><span>Required skill missing</span></div></div>
+          <div class="legend-item"><span class="legend-swatch swatch-neutral"></span><div><strong>Extra</strong><span>Skill present but not required for this role</span></div></div>
+          <div class="legend-item"><span class="legend-swatch swatch-active"></span><div><strong>Active agent</strong><span>Pulsing teal: currently running</span></div></div>
+          <div class="legend-item"><span class="legend-swatch swatch-success"></span><div><strong>Healthy</strong><span>Idle, last run succeeded</span></div></div>
+          <div class="legend-item"><span class="legend-swatch swatch-warn"></span><div><strong>Caution</strong><span>Bias signal above threshold</span></div></div>
+          <div class="legend-item"><span class="legend-swatch swatch-danger"></span><div><strong>Failure</strong><span>Agent error on last run</span></div></div>
+          <div class="legend-item"><span class="legend-swatch swatch-bar"></span><div><strong>Score bar</strong><span>Teal at high match, amber at low</span></div></div>
+        </div>
+      </section>
+
+      <section class="help-section">
+        <h3>Glossary</h3>
+        <dl class="help-glossary">
+          <dt>Macro-F1</dt><dd>Average per-category F1 score, equal weight to every category regardless of sample size. Primary metric.</dd>
+          <dt>Top-3 accuracy</dt><dd>Fraction of test resumes where the true category is in the model's top three predicted categories.</dd>
+          <dt>Skill-overlap @ k</dt><dd>Custom metric: of the category's top-k most common skills, what fraction does this resume actually have?</dd>
+          <dt>Lift</dt><dd>Association-rule strength. Lift &gt; 1 means the consequent skill appears more often than chance when the antecedent is present.</dd>
+          <dt>Confusable pair</dt><dd>Two categories the classifier most often swaps. Diagnostic, not always a bug — some pairs (Arts ↔ Teacher) are genuinely overlapping roles.</dd>
+        </dl>
+      </section>
+
+      <section class="help-section">
+        <h3>Keyboard</h3>
+        <ul class="help-keys">
+          <li><kbd>?</kbd> open / close this guide</li>
+          <li><kbd>Esc</kbd> close any panel</li>
+          <li><kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> jump between views</li>
+          <li><kbd>L</kbd> toggle the agent log drawer</li>
+          <li><kbd>↑</kbd>/<kbd>↓</kbd> move through candidates</li>
+        </ul>
+      </section>
+
+    </div>
+  </aside>
+  <div class="help-scrim" id="help-scrim" hidden></div>
+
+  <!-- ==================== TOUR OVERLAY ==================== -->
+  <div class="tour" id="tour" aria-hidden="true">
+    <div class="tour-frame" id="tour-frame"></div>
+    <div class="tour-card" id="tour-card">
+      <span class="tour-step num" id="tour-step">01 / 06</span>
+      <h4 id="tour-title">—</h4>
+      <p id="tour-body">—</p>
+      <div class="tour-controls">
+        <button class="tour-skip" id="tour-skip">Skip</button>
+        <div class="tour-nav">
+          <button class="tour-prev" id="tour-prev" aria-label="Previous">←</button>
+          <button class="tour-next" id="tour-next">Next →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== BOTTOM DRAWER ==================== -->
+  <section class="drawer" id="drawer">
+    <button class="drawer-tab" id="drawer-tab">
+      <span>§04 Agent Output</span>
+      <span class="num" style="color: var(--text-muted);">— last 8 events</span>
+      <span class="stream"><span class="live-dot" style="background: var(--accent);"></span> streaming</span>
+      <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <div class="drawer-body">
+      <pre class="log" id="log"></pre>
+    </div>
+  </section>
+
+</div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
